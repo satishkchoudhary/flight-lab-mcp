@@ -1,0 +1,486 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Build for AI · Workbench</title>
+<style>
+*{box-sizing:border-box}body{background:#081c30;color:#fafcff;font:17px/1.46 'Avenir Next',system-ui,sans-serif;margin:34px auto;padding:0 5%;max-width:1320px}b,a,summary{color:#a5f77b}h1,h2{line-height:1.1;margin:20px 0 14px;letter-spacing:-.04em}h1{font-size:clamp(36px,5vw,64px)}p{max-width:850px;color:#d8e5f5}section,header{display:flex;gap:15px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(365px,100%),1fr));gap:22px;margin:23px 0}article{padding:28px;border-radius:20px;background:#12344f;min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#a1efea;background:#041523;padding:18px;font-size:15px}details{padding:15px 0;border-top:1px solid #48657d}summary,button{cursor:pointer}button{padding:13px 20px;border-radius:10px;border:0;font:inherit;font-weight:bold;color:white;background:#34516f}button[aria-pressed=true]{background:#aff67d;color:#03162b}#choice{font-size:42px}small{color:#ffd18c}#ok{font-weight:bold;color:#acffaf}strong{color:#ffd18c}
+header{flex-wrap:wrap;gap:12px}a{font-weight:bold}button{margin:5px}summary{overflow-wrap:anywhere} @media(max-width:650px){main{grid-template-columns:1fr}article{padding:16px}section{display:flex;flex-wrap:wrap}pre{font-size:14px}}</style>
+<header><b>BUILD FOR AI　 /　 WORKBENCH</b><a download href="flight-lab.zip">Download source ↓</a></header>
+<h1>One fare change. Two answers.</h1>
+<p>One shared function powers a web card and an MCP tool. Toggle Flight B’s bag fee. The card runs locally. The right side shows the corresponding recorded Qwen3 and MCP session. The page checks the full result against that recording.</p>
+<p>Mumbai → Delhi　 ·　 Arrive by 18:00 IST　 ·　 One checked bag　 ·　 ₹3,500 limit</p>
+<section><button id=original>Before　 ₹650</button><button id=updated>After　 ₹250</button><code id=diff></code></section>
+<main><article><b>01　 /　 WEB CARD</b><h2 id=choice></h2><p id=detail></p><div id=items></div></article><article><b>02　 /　 RECORDED MCP CALL</b><pre id=call></pre><p id=answer></p><small>Read-only · Fictional fares · No booking</small></article></main>
+<p id=ok role=status></p><details open><summary>The bug we caught in the prototype</summary><p>The first model said <strong>“departing at 17:20”</strong>. Our flight data contained arrival times only. We kept the model for choosing the tool and extracting its arguments. The final sentence now comes from present.mjs and the selected offer. Inspect the original and corrected messages below.</p></details>
+<details><summary>See the current recorded tool result</summary><pre id=tool></pre></details>
+<article><h2>Can you make every flight fail?</h2><p>This separate exercise runs the shared function in your browser with the original ₹650 fee. Try 17:00 and ₹3,500, then raise the budget by ₹250. The recorded agent run above stays fixed.</p>
+<style>input,select{font:inherit;color:#07182b;padding:9px;border:0;border-radius:6px;margin:6px 14px 6px 4px;max-width:135px}form{display:flex;align-items:center;flex-wrap:wrap;gap:8px}</style>
+<form id="experiment"><label>Latest arrival <input required type="time" value="17:00" id="deadline"></label><label>Budget ₹ <input required id="limit" type="number" min="0" max="99999" value="3500"></label><label>Checked bags <select id="count"><option>0</option><option selected>1</option></select></label><button>Compare</button></form>
+<pre aria-live="polite" id="exercise"></pre></article>
+<h2>Build it in order</h2><p>Each step contains the working source. The price toggle uses a local fixture to model the one-line edit. For the recorded runs the default fee was changed in a separate copy of fares.mjs.</p>
+<details><summary>01 · Start with the filmed test　 /　 spec.mjs</summary><pre>import assert from &#x27;node:assert/strict&#x27;
+import {compareFlights} from &#x27;./fares.mjs&#x27;
+const trip = { deadlineIST: &#x27;18:00&#x27;,
+               bags: 1, budgetINR: 3500 }
+const result = compareFlights(trip)
+console.log(&#x27;Selected&#x27;, result.selected, &#x27; / INR&#x27;,result.total)
+assert.equal(result.selected, &#x27;C&#x27;)
+assert.equal(result.total, 3450)
+console.log(&#x27;PASS  •  bag included&#x27;)
+</pre></details><details><summary>01b · Reproduce failure and fix　 /　 reproduce.mjs</summary><pre>import {readFileSync,writeFileSync,mkdtempSync,rmSync,copyFileSync} from &#x27;node:fs&#x27;
+import {join} from &#x27;node:path&#x27;
+import {tmpdir} from &#x27;node:os&#x27;
+import {spawnSync} from &#x27;node:child_process&#x27;
+import assert from &#x27;node:assert/strict&#x27;
+const scratch=mkdtempSync(join(tmpdir(),&#x27;flight-demo-&#x27;))
+try{
+ const correct=readFileSync(&#x27;fares.mjs&#x27;,&#x27;utf8&#x27;)
+ const broken=correct.replace(&#x27;f.base + bags * f.bagFee&#x27;,&#x27;f.base&#x27;)
+ assert.notEqual(correct,broken)
+ copyFileSync(&#x27;spec.mjs&#x27;,join(scratch,&#x27;spec.mjs&#x27;))
+ for(const code of [broken,correct]){
+  writeFileSync(join(scratch,&#x27;fares.mjs&#x27;),code)
+  const r=spawnSync(process.execPath,[&#x27;spec.mjs&#x27;],{cwd:scratch,encoding:&#x27;utf8&#x27;})
+  console.log(r.stdout.trim())
+  if(code===broken){
+    assert.equal(r.status,1)
+    assert.match(r.stderr,/AssertionError/)
+    assert.match(r.stdout,/Selected B/)
+    console.log(&#x27;Expected failure. Base fare ignores the checked bag.&#x27;)
+  }else assert.equal(r.status,0)
+ }
+}finally{rmSync(scratch,{recursive:true,force:true})}
+</pre></details><details><summary>02 · Build the shared rule　 /　 fares.mjs</summary><pre>// One route, one date, Delhi local arrivals, INR. All inventory is fictional.
+export const bagFeeB = 650
+export const fields = {
+  deadlineIST: &#x27;Latest arrival in Delhi. 24-hour HH:MM.&#x27;,
+  budgetINR: &#x27;Maximum total in whole rupees including fees.&#x27;,
+  bags: &#x27;Checked bags, zero or one.&#x27;
+}
+export function compareFlights(request, fee = bagFeeB) {
+  const {deadlineIST, budgetINR, bags} = request
+  if (typeof deadlineIST !== &#x27;string&#x27; || !/^([01]\d|2[0-3]):[0-5]\d$/.test(deadlineIST))
+    throw Error(&#x27;Supply arrival time in Delhi as HH:MM&#x27;)
+  if (!Number.isSafeInteger(budgetINR) || budgetINR &lt; 0 || budgetINR &gt; 99999)
+    throw Error(&#x27;Budget must be whole rupees from 0 to 99999&#x27;)
+  if (![0,1].includes(bags)) throw Error(&#x27;Supply 0 or 1 checked bags&#x27;)
+  if (![650,250].includes(fee)) throw Error(&#x27;Invalid test fixture&#x27;)
+  const inventory = [
+    {id:&#x27;A&#x27;, arrival:&#x27;19:10&#x27;, base:2850, bagFee:0},
+    {id:&#x27;B&#x27;, arrival:&#x27;16:40&#x27;, base:3100, bagFee:fee},
+    {id:&#x27;C&#x27;, arrival:&#x27;17:20&#x27;, base:3450, bagFee:0}
+  ]
+  const offers = inventory.map(f =&gt; {
+    const total = f.base + bags * f.bagFee
+    const reason = f.arrival &gt; deadlineIST ? &#x27;LATE&#x27;
+      : total &gt; budgetINR ? &#x27;OVER_BUDGET&#x27; : &#x27;OK&#x27;
+    return {...f, total, reason}
+  })
+  const best = offers.filter(f =&gt; f.reason === &#x27;OK&#x27;)
+    .sort((a,b) =&gt; a.total-b.total || a.arrival.localeCompare(b.arrival))[0]
+  return {route:&#x27;BOM-DEL&#x27;, currency:&#x27;INR&#x27;, fictional:true,
+    status: best ? &#x27;MATCH&#x27; : &#x27;NO_MATCH&#x27;,
+    selected: best?.id ?? null, total: best?.total ?? null, offers}
+}
+</pre></details><details><summary>03 · Render the traveller card　 /　 ui.mjs</summary><pre>import {compareFlights} from &#x27;./fares.mjs&#x27;
+export function renderCard(request,fee){
+  const result = compareFlights(request,fee)
+  const best = result.offers.find(f =&gt; f.id === result.selected)
+  return {result, title: best ? &#x27;Flight &#x27;+best.id+&#x27; · ₹&#x27;+best.total.toLocaleString(&#x27;en-IN&#x27;) : &#x27;No match&#x27;,
+    detail: best ? &#x27;Arrives &#x27;+best.arrival+&#x27; IST · &#x27;+request.bags+&#x27; checked&#x27; : &#x27;Review the time or budget.&#x27;}
+}
+</pre></details><details><summary>04 · Register the comparison tool　 /　 server.mjs</summary><pre>import {McpServer} from &#x27;@modelcontextprotocol/sdk/server/mcp.js&#x27;
+import {StdioServerTransport} from &#x27;@modelcontextprotocol/sdk/server/stdio.js&#x27;
+import {z} from &#x27;zod&#x27;
+import {compareFlights,fields} from &#x27;./fares.mjs&#x27;
+const server = new McpServer({name:&#x27;build-for-ai&#x27;,version:&#x27;3.0.0&#x27;})
+server.registerTool(&#x27;compare_flights&#x27;, {
+  description:&#x27;Compare fictional Mumbai to Delhi fares on one day. No booking. Ask for missing constraints.&#x27;,
+  annotations:{readOnlyHint:true,openWorldHint:false},
+  inputSchema:{
+    deadlineIST:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).describe(fields.deadlineIST),
+    budgetINR:z.number().int().min(0).max(99999).describe(fields.budgetINR),
+    bags:z.number().int().min(0).max(1).describe(fields.bags)
+  }
+}, async args =&gt; {
+  const result = compareFlights(args)
+  return {content:[{type:&#x27;text&#x27;,text:JSON.stringify(result)}],structuredContent:result}
+})
+await server.connect(new StdioServerTransport())
+</pre></details><details><summary>05 · Keep the facts exact　 /　 present.mjs</summary><pre>export function present(result) {
+  if (result.status === &#x27;NO_MATCH&#x27;) return &#x27;No match. Review the budget or deadline.&#x27;
+  const f = result.offers.find(x =&gt; x.id === result.selected)
+  if (!f || f.total !== result.total || f.reason !== &#x27;OK&#x27;) throw Error(&#x27;Inconsistent offer&#x27;)
+  return &#x27;Flight &#x27;+f.id+&#x27; arrives at &#x27;+f.arrival+&#x27; IST. Total INR &#x27;+f.total+&#x27;.&#x27;
+}
+</pre></details><details><summary>06 · Connect the model　 /　 agent.mjs</summary><pre>import {present} from &#x27;./present.mjs&#x27;
+import {Client} from &#x27;@modelcontextprotocol/sdk/client/index.js&#x27;
+import {StdioClientTransport} from &#x27;@modelcontextprotocol/sdk/client/stdio.js&#x27;
+import {fileURLToPath} from &#x27;node:url&#x27;
+import fs from &#x27;node:fs&#x27;
+const start=performance.now(),model=&#x27;qwen3:4b-instruct&#x27;
+const file=process.argv[2]||&#x27;session&#x27;
+const out=fs.openSync(file+&#x27;.jsonl&#x27;,&#x27;wx&#x27;)
+function show(type,data){
+ const ms=Math.round(performance.now()-start)
+ fs.writeSync(out,JSON.stringify({ms,type,data})+&#x27;\n&#x27;)
+ console.log(&#x27;+&#x27;+(ms/1000).toFixed(2)+&#x27;s&#x27;,type,JSON.stringify(data))
+}
+const client=new Client({name:&#x27;satish-flight-agent&#x27;,version:&#x27;3.0.0&#x27;})
+const messages=[{role:&#x27;system&#x27;,content:&#x27;You are an English travel assistant. Ask for clarification if time, budget or bags are missing. Otherwise always call the flight tool for comparisons. Interpret rupees and Delhi local time. If a user changes one constraint, retain all others and run the tool again. Do not book.&#x27;}]
+try{
+ await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL(&#x27;./server.mjs&#x27;,import.meta.url))]}))
+ show(&#x27;connected&#x27;,model)
+ const list=await client.listTools()
+ const tools=list.tools.map(t=&gt;({type:&#x27;function&#x27;,function:{name:t.name,description:t.description,parameters:t.inputSchema}}))
+ show(&#x27;tools/list&#x27;,list.tools)
+ for(let prompt of (process.argv.length&gt;3?process.argv.slice(3):[&#x27;Mumbai to Delhi by 6 pm, one checked bag, max INR 3500. Which flight?&#x27;,&#x27;What if I need to arrive by 5 pm instead?&#x27;])){
+  messages.push({role:&#x27;user&#x27;,content:prompt});show(&#x27;user&#x27;,prompt)
+  for(let i=0;i&lt;4;i++){
+   const resp=await fetch(&#x27;http://127.0.0.1:11434/api/chat&#x27;,{method:&#x27;POST&#x27;,headers:{&#x27;Content-Type&#x27;:&#x27;application/json&#x27;},body:JSON.stringify({model,messages,tools,stream:false,think:false,options:{temperature:0,num_predict:200,num_ctx:4096}})})
+   if(!resp.ok)throw Error(await resp.text())
+   const {message}=await resp.json();messages.push(message)
+   if(!message.tool_calls?.length){show(&#x27;clarify&#x27;,&#x27;Please specify the Delhi arrival deadline, checked bags and maximum INR budget.&#x27;);break}
+   for(const {function:fn} of message.tool_calls){
+    show(&#x27;model&#x27;,fn)
+    if(fn.name!==&#x27;compare_flights&#x27;)throw Error(&#x27;Unknown tool&#x27;)
+    const req={name:fn.name,arguments:fn.arguments}
+    show(&#x27;tools/call&#x27;,req)
+    const r=await client.callTool(req)
+    if(r.isError)throw Error(r.content[0].text)
+    const content=r.content[0].text
+    show(&#x27;result&#x27;,JSON.parse(content));messages.push({role:&#x27;tool&#x27;,tool_name:fn.name,content})
+    const answer=present(r.structuredContent)
+    show(&#x27;verified&#x27;,answer)
+    messages.push({role:&#x27;assistant&#x27;,content:answer})
+   }
+   break
+  }
+ }
+}finally{await client.close();fs.closeSync(out)}
+</pre></details><details><summary>07 · Compare both paths　 /　 compare.mjs</summary><pre>import {readFileSync as read,writeFileSync as write,mkdirSync} from &#x27;node:fs&#x27;
+import {execFileSync as exec} from &#x27;node:child_process&#x27;
+import assert from &#x27;node:assert/strict&#x27;
+const input={deadlineIST:&#x27;18:00&#x27;,bags:1,budgetINR:3500}
+mkdirSync(&#x27;changed&#x27;,{recursive:true})
+for(let f of [&#x27;fares.mjs&#x27;,&#x27;ui.mjs&#x27;,&#x27;present.mjs&#x27;,&#x27;agent.mjs&#x27;,&#x27;server.mjs&#x27;]){
+ let s=read(f,&#x27;utf8&#x27;)
+ write(&#x27;changed/&#x27;+f,f===&#x27;fares.mjs&#x27;?s.replace(&#x27;bagFeeB = 650&#x27;,&#x27;bagFeeB = 250&#x27;):s)
+}
+if(process.argv[2]===&#x27;run&#x27;)exec(process.execPath,[&#x27;changed/agent.mjs&#x27;,&#x27;updated&#x27;,&#x27;Mumbai to Delhi by 6 pm, one checked bag, max INR 3500. Which flight?&#x27;],{stdio:&#x27;inherit&#x27;})
+let proof=[]
+for(const [dir,log,id] of [[&#x27;./&#x27;,&#x27;fixed&#x27;,&#x27;C&#x27;],[&#x27;./changed/&#x27;,&#x27;updated&#x27;,&#x27;B&#x27;]]){
+ let events=read(log+&#x27;.jsonl&#x27;,&#x27;utf8&#x27;).trim().split(&#x27;\n&#x27;).map(x=&gt;JSON.parse(x))
+ const card=(await import(dir+&#x27;ui.mjs&#x27;)).renderCard(input)
+ const call=events.find(x=&gt;x.type===&#x27;tools/call&#x27;).data
+ const tool=events.find(x=&gt;x.type===&#x27;result&#x27;).data
+ assert.deepEqual(call.arguments,input);assert.equal(tool.selected,id);assert.deepEqual(tool,card.result)
+ proof.push({log,card,call,tool,reply:events.find(e=&gt;e.type===&#x27;verified&#x27;).data})
+}
+write(&#x27;proof.json&#x27;,JSON.stringify(proof,null,2))
+console.log(&#x27;PASS identical results on both paths before and after a single fee change&#x27;)
+</pre></details><details><summary>08 · Exercise boundary cases　 /　 test.mjs</summary><pre>import {Client} from &#x27;@modelcontextprotocol/sdk/client/index.js&#x27;
+import {StdioClientTransport} from &#x27;@modelcontextprotocol/sdk/client/stdio.js&#x27;
+import {fileURLToPath} from &#x27;node:url&#x27;
+import {compareFlights} from &#x27;./fares.mjs&#x27;
+import assert from &#x27;node:assert/strict&#x27;
+const c=new Client({name:&#x27;compare-contracts&#x27;,version:&#x27;1.0.0&#x27;})
+try{
+ await c.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL(&#x27;./server.mjs&#x27;,import.meta.url))]}))
+ assert.deepEqual((await c.listTools()).tools.map(t=&gt;t.name),[&#x27;compare_flights&#x27;])
+ for(const [deadlineIST,budgetINR,bags,expected] of [[&#x27;18:00&#x27;,3500,1,&#x27;C&#x27;],[&#x27;18:00&#x27;,3500,0,&#x27;B&#x27;],[&#x27;17:00&#x27;,3500,1,null],[&#x27;17:20&#x27;,3450,1,&#x27;C&#x27;],[&#x27;16:40&#x27;,3750,1,&#x27;B&#x27;],[&#x27;19:10&#x27;,2850,0,&#x27;A&#x27;],[&#x27;18:00&#x27;,3500,undefined,&#x27;invalid&#x27;],[&#x27;25:00&#x27;,3500,1,&#x27;invalid&#x27;],[&#x27;18:00&#x27;,3500,2,&#x27;invalid&#x27;]]){
+  const args={deadlineIST,budgetINR,bags}
+  const r=await c.callTool({name:&#x27;compare_flights&#x27;,arguments:args})
+  if(expected===&#x27;invalid&#x27;){assert(r.isError);assert.throws(()=&gt;compareFlights(args))}
+  else {assert.deepEqual(r.structuredContent,compareFlights(args));assert.equal(r.structuredContent.selected,expected)}
+  console.log(&#x27;PASS&#x27;,deadlineIST,budgetINR,bags,expected)
+ }
+ assert.equal(compareFlights({deadlineIST:&#x27;18:00&#x27;,budgetINR:3500,bags:1},250).selected,&#x27;B&#x27;)
+ assert((await c.callTool({name:&#x27;book_flight&#x27;,arguments:{}})).isError)
+ console.log(&#x27;PASS fee change and booking unavailable&#x27;)
+}finally{await c.close()}
+</pre></details>
+<h2>Check the evidence</h2><p>The 5 pm follow-up produced no tool call. The agent client supplied a fixed clarification. The log does not explain why the model skipped the call.</p><details><summary>First attempt　 /　 baseline.jsonl</summary><pre>{&quot;ms&quot;:95,&quot;type&quot;:&quot;connected&quot;,&quot;data&quot;:&quot;qwen3:4b-instruct&quot;}
+{&quot;ms&quot;:99,&quot;type&quot;:&quot;tools/list&quot;,&quot;data&quot;:[{&quot;name&quot;:&quot;compare_flights&quot;,&quot;description&quot;:&quot;Compare fictional Mumbai to Delhi fares on one day. No booking. Ask for missing constraints.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;deadlineIST&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;pattern&quot;:&quot;^([01]\\d|2[0-3]):[0-5]\\d$&quot;,&quot;description&quot;:&quot;Latest arrival in Delhi. 24-hour HH:MM.&quot;},&quot;budgetINR&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:99999,&quot;description&quot;:&quot;Maximum total in whole rupees including fees.&quot;},&quot;bags&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:1,&quot;description&quot;:&quot;Checked bags, zero or one.&quot;}},&quot;required&quot;:[&quot;deadlineIST&quot;,&quot;budgetINR&quot;,&quot;bags&quot;],&quot;additionalProperties&quot;:false,&quot;$schema&quot;:&quot;http://json-schema.org/draft-07/schema#&quot;},&quot;annotations&quot;:{&quot;readOnlyHint&quot;:true,&quot;openWorldHint&quot;:false},&quot;execution&quot;:{&quot;taskSupport&quot;:&quot;forbidden&quot;}}]}
+{&quot;ms&quot;:99,&quot;type&quot;:&quot;user&quot;,&quot;data&quot;:&quot;Mumbai to Delhi by 6 pm, one checked bag, max INR 3500. Which flight?&quot;}
+{&quot;ms&quot;:4942,&quot;type&quot;:&quot;model&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:4942,&quot;type&quot;:&quot;tools/call&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:4951,&quot;type&quot;:&quot;result&quot;,&quot;data&quot;:{&quot;route&quot;:&quot;BOM-DEL&quot;,&quot;currency&quot;:&quot;INR&quot;,&quot;fictional&quot;:true,&quot;status&quot;:&quot;MATCH&quot;,&quot;selected&quot;:&quot;C&quot;,&quot;total&quot;:3450,&quot;offers&quot;:[{&quot;id&quot;:&quot;A&quot;,&quot;arrival&quot;:&quot;19:10&quot;,&quot;base&quot;:2850,&quot;bagFee&quot;:0,&quot;total&quot;:2850,&quot;reason&quot;:&quot;LATE&quot;},{&quot;id&quot;:&quot;B&quot;,&quot;arrival&quot;:&quot;16:40&quot;,&quot;base&quot;:3100,&quot;bagFee&quot;:650,&quot;total&quot;:3750,&quot;reason&quot;:&quot;OVER_BUDGET&quot;},{&quot;id&quot;:&quot;C&quot;,&quot;arrival&quot;:&quot;17:20&quot;,&quot;base&quot;:3450,&quot;bagFee&quot;:0,&quot;total&quot;:3450,&quot;reason&quot;:&quot;OK&quot;}]}}
+{&quot;ms&quot;:7128,&quot;type&quot;:&quot;assistant&quot;,&quot;data&quot;:&quot;The flight from Mumbai to Delhi departing at 17:20 with arrival by 6 PM and one checked bag costs INR 3450, which is within your budget.&quot;}
+{&quot;ms&quot;:7128,&quot;type&quot;:&quot;user&quot;,&quot;data&quot;:&quot;What if I need to arrive by 5 pm instead?&quot;}
+{&quot;ms&quot;:8581,&quot;type&quot;:&quot;assistant&quot;,&quot;data&quot;:&quot;&quot;}
+</pre></details><details><summary>Corrected answer　 /　 fixed.jsonl</summary><pre>{&quot;ms&quot;:117,&quot;type&quot;:&quot;connected&quot;,&quot;data&quot;:&quot;qwen3:4b-instruct&quot;}
+{&quot;ms&quot;:121,&quot;type&quot;:&quot;tools/list&quot;,&quot;data&quot;:[{&quot;name&quot;:&quot;compare_flights&quot;,&quot;description&quot;:&quot;Compare fictional Mumbai to Delhi fares on one day. No booking. Ask for missing constraints.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;deadlineIST&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;pattern&quot;:&quot;^([01]\\d|2[0-3]):[0-5]\\d$&quot;,&quot;description&quot;:&quot;Latest arrival in Delhi. 24-hour HH:MM.&quot;},&quot;budgetINR&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:99999,&quot;description&quot;:&quot;Maximum total in whole rupees including fees.&quot;},&quot;bags&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:1,&quot;description&quot;:&quot;Checked bags, zero or one.&quot;}},&quot;required&quot;:[&quot;deadlineIST&quot;,&quot;budgetINR&quot;,&quot;bags&quot;],&quot;additionalProperties&quot;:false,&quot;$schema&quot;:&quot;http://json-schema.org/draft-07/schema#&quot;},&quot;annotations&quot;:{&quot;readOnlyHint&quot;:true,&quot;openWorldHint&quot;:false},&quot;execution&quot;:{&quot;taskSupport&quot;:&quot;forbidden&quot;}}]}
+{&quot;ms&quot;:121,&quot;type&quot;:&quot;user&quot;,&quot;data&quot;:&quot;Mumbai to Delhi by 6 pm, one checked bag, max INR 3500. Which flight?&quot;}
+{&quot;ms&quot;:8040,&quot;type&quot;:&quot;model&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:8042,&quot;type&quot;:&quot;tools/call&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:8051,&quot;type&quot;:&quot;result&quot;,&quot;data&quot;:{&quot;route&quot;:&quot;BOM-DEL&quot;,&quot;currency&quot;:&quot;INR&quot;,&quot;fictional&quot;:true,&quot;status&quot;:&quot;MATCH&quot;,&quot;selected&quot;:&quot;C&quot;,&quot;total&quot;:3450,&quot;offers&quot;:[{&quot;id&quot;:&quot;A&quot;,&quot;arrival&quot;:&quot;19:10&quot;,&quot;base&quot;:2850,&quot;bagFee&quot;:0,&quot;total&quot;:2850,&quot;reason&quot;:&quot;LATE&quot;},{&quot;id&quot;:&quot;B&quot;,&quot;arrival&quot;:&quot;16:40&quot;,&quot;base&quot;:3100,&quot;bagFee&quot;:650,&quot;total&quot;:3750,&quot;reason&quot;:&quot;OVER_BUDGET&quot;},{&quot;id&quot;:&quot;C&quot;,&quot;arrival&quot;:&quot;17:20&quot;,&quot;base&quot;:3450,&quot;bagFee&quot;:0,&quot;total&quot;:3450,&quot;reason&quot;:&quot;OK&quot;}]}}
+{&quot;ms&quot;:8051,&quot;type&quot;:&quot;verified&quot;,&quot;data&quot;:&quot;Flight C arrives at 17:20 IST. Total INR 3450.&quot;}
+</pre></details><details><summary>Updated fare　 /　 updated.jsonl</summary><pre>{&quot;ms&quot;:103,&quot;type&quot;:&quot;connected&quot;,&quot;data&quot;:&quot;qwen3:4b-instruct&quot;}
+{&quot;ms&quot;:106,&quot;type&quot;:&quot;tools/list&quot;,&quot;data&quot;:[{&quot;name&quot;:&quot;compare_flights&quot;,&quot;description&quot;:&quot;Compare fictional Mumbai to Delhi fares on one day. No booking. Ask for missing constraints.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;deadlineIST&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;pattern&quot;:&quot;^([01]\\d|2[0-3]):[0-5]\\d$&quot;,&quot;description&quot;:&quot;Latest arrival in Delhi. 24-hour HH:MM.&quot;},&quot;budgetINR&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:99999,&quot;description&quot;:&quot;Maximum total in whole rupees including fees.&quot;},&quot;bags&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:1,&quot;description&quot;:&quot;Checked bags, zero or one.&quot;}},&quot;required&quot;:[&quot;deadlineIST&quot;,&quot;budgetINR&quot;,&quot;bags&quot;],&quot;additionalProperties&quot;:false,&quot;$schema&quot;:&quot;http://json-schema.org/draft-07/schema#&quot;},&quot;annotations&quot;:{&quot;readOnlyHint&quot;:true,&quot;openWorldHint&quot;:false},&quot;execution&quot;:{&quot;taskSupport&quot;:&quot;forbidden&quot;}}]}
+{&quot;ms&quot;:106,&quot;type&quot;:&quot;user&quot;,&quot;data&quot;:&quot;Mumbai to Delhi by 6 pm, one checked bag, max INR 3500. Which flight?&quot;}
+{&quot;ms&quot;:3741,&quot;type&quot;:&quot;model&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:3742,&quot;type&quot;:&quot;tools/call&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:3750,&quot;type&quot;:&quot;result&quot;,&quot;data&quot;:{&quot;route&quot;:&quot;BOM-DEL&quot;,&quot;currency&quot;:&quot;INR&quot;,&quot;fictional&quot;:true,&quot;status&quot;:&quot;MATCH&quot;,&quot;selected&quot;:&quot;B&quot;,&quot;total&quot;:3350,&quot;offers&quot;:[{&quot;id&quot;:&quot;A&quot;,&quot;arrival&quot;:&quot;19:10&quot;,&quot;base&quot;:2850,&quot;bagFee&quot;:0,&quot;total&quot;:2850,&quot;reason&quot;:&quot;LATE&quot;},{&quot;id&quot;:&quot;B&quot;,&quot;arrival&quot;:&quot;16:40&quot;,&quot;base&quot;:3100,&quot;bagFee&quot;:250,&quot;total&quot;:3350,&quot;reason&quot;:&quot;OK&quot;},{&quot;id&quot;:&quot;C&quot;,&quot;arrival&quot;:&quot;17:20&quot;,&quot;base&quot;:3450,&quot;bagFee&quot;:0,&quot;total&quot;:3450,&quot;reason&quot;:&quot;OK&quot;}]}}
+{&quot;ms&quot;:3750,&quot;type&quot;:&quot;verified&quot;,&quot;data&quot;:&quot;Flight B arrives at 16:40 IST. Total INR 3350.&quot;}
+</pre></details><details><summary>Short follow-up　 /　 followup.jsonl</summary><pre>{&quot;ms&quot;:665,&quot;type&quot;:&quot;connected&quot;,&quot;data&quot;:&quot;qwen3:4b-instruct&quot;}
+{&quot;ms&quot;:686,&quot;type&quot;:&quot;tools/list&quot;,&quot;data&quot;:[{&quot;name&quot;:&quot;compare_flights&quot;,&quot;description&quot;:&quot;Compare fictional Mumbai to Delhi fares on one day. No booking. Ask for missing constraints.&quot;,&quot;inputSchema&quot;:{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;deadlineIST&quot;:{&quot;type&quot;:&quot;string&quot;,&quot;pattern&quot;:&quot;^([01]\\d|2[0-3]):[0-5]\\d$&quot;,&quot;description&quot;:&quot;Latest arrival in Delhi. 24-hour HH:MM.&quot;},&quot;budgetINR&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:99999,&quot;description&quot;:&quot;Maximum total in whole rupees including fees.&quot;},&quot;bags&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;minimum&quot;:0,&quot;maximum&quot;:1,&quot;description&quot;:&quot;Checked bags, zero or one.&quot;}},&quot;required&quot;:[&quot;deadlineIST&quot;,&quot;budgetINR&quot;,&quot;bags&quot;],&quot;additionalProperties&quot;:false,&quot;$schema&quot;:&quot;http://json-schema.org/draft-07/schema#&quot;},&quot;annotations&quot;:{&quot;readOnlyHint&quot;:true,&quot;openWorldHint&quot;:false},&quot;execution&quot;:{&quot;taskSupport&quot;:&quot;forbidden&quot;}}]}
+{&quot;ms&quot;:686,&quot;type&quot;:&quot;user&quot;,&quot;data&quot;:&quot;Mumbai to Delhi by 6 pm, one checked bag, max INR 3500. Which flight?&quot;}
+{&quot;ms&quot;:28846,&quot;type&quot;:&quot;model&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:28847,&quot;type&quot;:&quot;tools/call&quot;,&quot;data&quot;:{&quot;name&quot;:&quot;compare_flights&quot;,&quot;arguments&quot;:{&quot;bags&quot;:1,&quot;budgetINR&quot;:3500,&quot;deadlineIST&quot;:&quot;18:00&quot;}}}
+{&quot;ms&quot;:28891,&quot;type&quot;:&quot;result&quot;,&quot;data&quot;:{&quot;route&quot;:&quot;BOM-DEL&quot;,&quot;currency&quot;:&quot;INR&quot;,&quot;fictional&quot;:true,&quot;status&quot;:&quot;MATCH&quot;,&quot;selected&quot;:&quot;C&quot;,&quot;total&quot;:3450,&quot;offers&quot;:[{&quot;id&quot;:&quot;A&quot;,&quot;arrival&quot;:&quot;19:10&quot;,&quot;base&quot;:2850,&quot;bagFee&quot;:0,&quot;total&quot;:2850,&quot;reason&quot;:&quot;LATE&quot;},{&quot;id&quot;:&quot;B&quot;,&quot;arrival&quot;:&quot;16:40&quot;,&quot;base&quot;:3100,&quot;bagFee&quot;:650,&quot;total&quot;:3750,&quot;reason&quot;:&quot;OVER_BUDGET&quot;},{&quot;id&quot;:&quot;C&quot;,&quot;arrival&quot;:&quot;17:20&quot;,&quot;base&quot;:3450,&quot;bagFee&quot;:0,&quot;total&quot;:3450,&quot;reason&quot;:&quot;OK&quot;}]}}
+{&quot;ms&quot;:28892,&quot;type&quot;:&quot;verified&quot;,&quot;data&quot;:&quot;Flight C arrives at 17:20 IST. Total INR 3450.&quot;}
+{&quot;ms&quot;:28893,&quot;type&quot;:&quot;user&quot;,&quot;data&quot;:&quot;What if I need to arrive by 5 pm instead?&quot;}
+{&quot;ms&quot;:57878,&quot;type&quot;:&quot;clarify&quot;,&quot;data&quot;:&quot;Please specify the Delhi arrival deadline, checked bags and maximum INR budget.&quot;}
+</pre></details><details><summary>Test results　 /　 checks.txt</summary><pre>PASS 18:00 3500 1 C
+PASS 18:00 3500 0 B
+PASS 17:00 3500 1 null
+PASS 17:20 3450 1 C
+PASS 16:40 3750 1 B
+PASS 19:10 2850 0 A
+PASS 18:00 3500 undefined invalid
+PASS 25:00 3500 1 invalid
+PASS 18:00 3500 2 invalid
+PASS fee change and booking unavailable
+PASS base-only ranking picked B, full price selects C.
+Selected C  / INR 3450
+PASS  •  bag included
+PASS identical results on both paths before and after a single fee change
+</pre></details>
+<script>
+// One route, one date, Delhi local arrivals, INR. All inventory is fictional.
+const bagFeeB = 650
+const fields = {
+  deadlineIST: 'Latest arrival in Delhi. 24-hour HH:MM.',
+  budgetINR: 'Maximum total in whole rupees including fees.',
+  bags: 'Checked bags, zero or one.'
+}
+function compareFlights(request, fee = bagFeeB) {
+  const {deadlineIST, budgetINR, bags} = request
+  if (typeof deadlineIST !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(deadlineIST))
+    throw Error('Supply arrival time in Delhi as HH:MM')
+  if (!Number.isSafeInteger(budgetINR) || budgetINR < 0 || budgetINR > 99999)
+    throw Error('Budget must be whole rupees from 0 to 99999')
+  if (![0,1].includes(bags)) throw Error('Supply 0 or 1 checked bags')
+  if (![650,250].includes(fee)) throw Error('Invalid test fixture')
+  const inventory = [
+    {id:'A', arrival:'19:10', base:2850, bagFee:0},
+    {id:'B', arrival:'16:40', base:3100, bagFee:fee},
+    {id:'C', arrival:'17:20', base:3450, bagFee:0}
+  ]
+  const offers = inventory.map(f => {
+    const total = f.base + bags * f.bagFee
+    const reason = f.arrival > deadlineIST ? 'LATE'
+      : total > budgetINR ? 'OVER_BUDGET' : 'OK'
+    return {...f, total, reason}
+  })
+  const best = offers.filter(f => f.reason === 'OK')
+    .sort((a,b) => a.total-b.total || a.arrival.localeCompare(b.arrival))[0]
+  return {route:'BOM-DEL', currency:'INR', fictional:true,
+    status: best ? 'MATCH' : 'NO_MATCH',
+    selected: best?.id ?? null, total: best?.total ?? null, offers}
+}
+function renderCard(request,fee){
+  const result = compareFlights(request,fee)
+  const best = result.offers.find(f => f.id === result.selected)
+  return {result, title: best ? 'Flight '+best.id+' · ₹'+best.total.toLocaleString('en-IN') : 'No match',
+    detail: best ? 'Arrives '+best.arrival+' IST · '+request.bags+' checked' : 'Review the time or budget.'}
+}
+function present(result) {
+  if (result.status === 'NO_MATCH') return 'No match. Review the budget or deadline.'
+  const f = result.offers.find(x => x.id === result.selected)
+  if (!f || f.total !== result.total || f.reason !== 'OK') throw Error('Inconsistent offer')
+  return 'Flight '+f.id+' arrives at '+f.arrival+' IST. Total INR '+f.total+'.'
+}
+const captures=[
+  {
+    "log": "fixed",
+    "card": {
+      "result": {
+        "route": "BOM-DEL",
+        "currency": "INR",
+        "fictional": true,
+        "status": "MATCH",
+        "selected": "C",
+        "total": 3450,
+        "offers": [
+          {
+            "id": "A",
+            "arrival": "19:10",
+            "base": 2850,
+            "bagFee": 0,
+            "total": 2850,
+            "reason": "LATE"
+          },
+          {
+            "id": "B",
+            "arrival": "16:40",
+            "base": 3100,
+            "bagFee": 650,
+            "total": 3750,
+            "reason": "OVER_BUDGET"
+          },
+          {
+            "id": "C",
+            "arrival": "17:20",
+            "base": 3450,
+            "bagFee": 0,
+            "total": 3450,
+            "reason": "OK"
+          }
+        ]
+      },
+      "title": "Flight C · ₹3,450",
+      "detail": "Arrives 17:20 IST · 1 checked"
+    },
+    "call": {
+      "name": "compare_flights",
+      "arguments": {
+        "bags": 1,
+        "budgetINR": 3500,
+        "deadlineIST": "18:00"
+      }
+    },
+    "tool": {
+      "route": "BOM-DEL",
+      "currency": "INR",
+      "fictional": true,
+      "status": "MATCH",
+      "selected": "C",
+      "total": 3450,
+      "offers": [
+        {
+          "id": "A",
+          "arrival": "19:10",
+          "base": 2850,
+          "bagFee": 0,
+          "total": 2850,
+          "reason": "LATE"
+        },
+        {
+          "id": "B",
+          "arrival": "16:40",
+          "base": 3100,
+          "bagFee": 650,
+          "total": 3750,
+          "reason": "OVER_BUDGET"
+        },
+        {
+          "id": "C",
+          "arrival": "17:20",
+          "base": 3450,
+          "bagFee": 0,
+          "total": 3450,
+          "reason": "OK"
+        }
+      ]
+    },
+    "reply": "Flight C arrives at 17:20 IST. Total INR 3450."
+  },
+  {
+    "log": "updated",
+    "card": {
+      "result": {
+        "route": "BOM-DEL",
+        "currency": "INR",
+        "fictional": true,
+        "status": "MATCH",
+        "selected": "B",
+        "total": 3350,
+        "offers": [
+          {
+            "id": "A",
+            "arrival": "19:10",
+            "base": 2850,
+            "bagFee": 0,
+            "total": 2850,
+            "reason": "LATE"
+          },
+          {
+            "id": "B",
+            "arrival": "16:40",
+            "base": 3100,
+            "bagFee": 250,
+            "total": 3350,
+            "reason": "OK"
+          },
+          {
+            "id": "C",
+            "arrival": "17:20",
+            "base": 3450,
+            "bagFee": 0,
+            "total": 3450,
+            "reason": "OK"
+          }
+        ]
+      },
+      "title": "Flight B · ₹3,350",
+      "detail": "Arrives 16:40 IST · 1 checked"
+    },
+    "call": {
+      "name": "compare_flights",
+      "arguments": {
+        "bags": 1,
+        "budgetINR": 3500,
+        "deadlineIST": "18:00"
+      }
+    },
+    "tool": {
+      "route": "BOM-DEL",
+      "currency": "INR",
+      "fictional": true,
+      "status": "MATCH",
+      "selected": "B",
+      "total": 3350,
+      "offers": [
+        {
+          "id": "A",
+          "arrival": "19:10",
+          "base": 2850,
+          "bagFee": 0,
+          "total": 2850,
+          "reason": "LATE"
+        },
+        {
+          "id": "B",
+          "arrival": "16:40",
+          "base": 3100,
+          "bagFee": 250,
+          "total": 3350,
+          "reason": "OK"
+        },
+        {
+          "id": "C",
+          "arrival": "17:20",
+          "base": 3450,
+          "bagFee": 0,
+          "total": 3450,
+          "reason": "OK"
+        }
+      ]
+    },
+    "reply": "Flight B arrives at 16:40 IST. Total INR 3350."
+  }
+],el=id=>document.getElementById(id)
+el('experiment').onsubmit=e=>{
+ e.preventDefault()
+ try{
+ const r=compareFlights({deadlineIST:el('deadline').value,budgetINR:Number(el('limit').value),bags:Number(el('count').value)})
+ el('exercise').textContent=[r.selected?'Winner   /   '+r.selected+'   ₹'+r.total:'No match',...r.offers.map(f=>f.id+'   '+f.arrival+'   ₹'+f.total+'   '+f.reason)].join(String.fromCharCode(10))
+ }catch(err){el('exercise').textContent=err.message}
+}
+function show(i){
+ const entry=captures[i],fee=i?250:650
+ const card=renderCard({deadlineIST:'18:00',budgetINR:3500,bags:1},fee)
+ el('original').setAttribute('aria-pressed',String(i===0));el('updated').setAttribute('aria-pressed',String(i===1))
+ el('diff').textContent='const bagFeeB = '+fee
+ el('choice').textContent=card.title;el('detail').textContent=card.detail+' bag'
+ el('items').replaceChildren()
+ for(const x of card.result.offers){
+  const p=document.createElement('p')
+  p.textContent=x.id+' · '+x.arrival+' · ₹'+x.total+' · '+x.reason
+  el('items').append(p)
+ }
+ el('call').textContent=JSON.stringify(entry.call,null,2)
+ el('answer').textContent=entry.reply;el('tool').textContent=JSON.stringify(entry.tool,null,2)
+ el('ok').textContent=JSON.stringify(card.result)===JSON.stringify(entry.tool)&&entry.reply===present(card.result)?'PASS  /  Both paths agree on every offer and the final result.':'Mismatch. Inspect the call.'
+}
+el('original').onclick=()=>show(0);el('updated').onclick=()=>show(1);show(0)
+</script></html>

@@ -1,0 +1,14 @@
+PASS 18:00 3500 1 C
+PASS 18:00 3500 0 B
+PASS 17:00 3500 1 null
+PASS 17:20 3450 1 C
+PASS 16:40 3750 1 B
+PASS 19:10 2850 0 A
+PASS 18:00 3500 undefined invalid
+PASS 25:00 3500 1 invalid
+PASS 18:00 3500 2 invalid
+PASS fee change and booking unavailable
+PASS base-only ranking picked B, full price selects C.
+Selected C  / INR 3450
+PASS  •  bag included
+PASS identical results on both paths before and after a single fee change

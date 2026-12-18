@@ -1,0 +1,170 @@
+[
+  {
+    "log": "fixed",
+    "card": {
+      "result": {
+        "route": "BOM-DEL",
+        "currency": "INR",
+        "fictional": true,
+        "status": "MATCH",
+        "selected": "C",
+        "total": 3450,
+        "offers": [
+          {
+            "id": "A",
+            "arrival": "19:10",
+            "base": 2850,
+            "bagFee": 0,
+            "total": 2850,
+            "reason": "LATE"
+          },
+          {
+            "id": "B",
+            "arrival": "16:40",
+            "base": 3100,
+            "bagFee": 650,
+            "total": 3750,
+            "reason": "OVER_BUDGET"
+          },
+          {
+            "id": "C",
+            "arrival": "17:20",
+            "base": 3450,
+            "bagFee": 0,
+            "total": 3450,
+            "reason": "OK"
+          }
+        ]
+      },
+      "title": "Flight C · ₹3,450",
+      "detail": "Arrives 17:20 IST · 1 checked"
+    },
+    "call": {
+      "name": "compare_flights",
+      "arguments": {
+        "bags": 1,
+        "budgetINR": 3500,
+        "deadlineIST": "18:00"
+      }
+    },
+    "tool": {
+      "route": "BOM-DEL",
+      "currency": "INR",
+      "fictional": true,
+      "status": "MATCH",
+      "selected": "C",
+      "total": 3450,
+      "offers": [
+        {
+          "id": "A",
+          "arrival": "19:10",
+          "base": 2850,
+          "bagFee": 0,
+          "total": 2850,
+          "reason": "LATE"
+        },
+        {
+          "id": "B",
+          "arrival": "16:40",
+          "base": 3100,
+          "bagFee": 650,
+          "total": 3750,
+          "reason": "OVER_BUDGET"
+        },
+        {
+          "id": "C",
+          "arrival": "17:20",
+          "base": 3450,
+          "bagFee": 0,
+          "total": 3450,
+          "reason": "OK"
+        }
+      ]
+    },
+    "reply": "Flight C arrives at 17:20 IST. Total INR 3450."
+  },
+  {
+    "log": "updated",
+    "card": {
+      "result": {
+        "route": "BOM-DEL",
+        "currency": "INR",
+        "fictional": true,
+        "status": "MATCH",
+        "selected": "B",
+        "total": 3350,
+        "offers": [
+          {
+            "id": "A",
+            "arrival": "19:10",
+            "base": 2850,
+            "bagFee": 0,
+            "total": 2850,
+            "reason": "LATE"
+          },
+          {
+            "id": "B",
+            "arrival": "16:40",
+            "base": 3100,
+            "bagFee": 250,
+            "total": 3350,
+            "reason": "OK"
+          },
+          {
+            "id": "C",
+            "arrival": "17:20",
+            "base": 3450,
+            "bagFee": 0,
+            "total": 3450,
+            "reason": "OK"
+          }
+        ]
+      },
+      "title": "Flight B · ₹3,350",
+      "detail": "Arrives 16:40 IST · 1 checked"
+    },
+    "call": {
+      "name": "compare_flights",
+      "arguments": {
+        "bags": 1,
+        "budgetINR": 3500,
+        "deadlineIST": "18:00"
+      }
+    },
+    "tool": {
+      "route": "BOM-DEL",
+      "currency": "INR",
+      "fictional": true,
+      "status": "MATCH",
+      "selected": "B",
+      "total": 3350,
+      "offers": [
+        {
+          "id": "A",
+          "arrival": "19:10",
+          "base": 2850,
+          "bagFee": 0,
+          "total": 2850,
+          "reason": "LATE"
+        },
+        {
+          "id": "B",
+          "arrival": "16:40",
+          "base": 3100,
+          "bagFee": 250,
+          "total": 3350,
+          "reason": "OK"
+        },
+        {
+          "id": "C",
+          "arrival": "17:20",
+          "base": 3450,
+          "bagFee": 0,
+          "total": 3450,
+          "reason": "OK"
+        }
+      ]
+    },
+    "reply": "Flight B arrives at 16:40 IST. Total INR 3350."
+  }
+]
